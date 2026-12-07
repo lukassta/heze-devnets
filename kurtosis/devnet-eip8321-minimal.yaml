@@ -1,6 +1,6 @@
-# EIP-8321 (Hash-Chain RANDAO) devnet on heze-devnet-2: Gloas 0, Heze 1, EIP-8321 at epoch 2.
-# Needs local images dora:eip8321 and ethereum-genesis-generator:eip8321; see README "EIP-8321 devnet".
-# The shipped heze-devnet-2 CL images only schedule the fork: swap in EIP-8321 builds to activate it.
+# EIP-8321 (Hash-Chain RANDAO) devnet on heze-devnet-2: Gloas 0, Heze 0, EIP-8321 at epoch 1.
+# Needs the local image ethereum-genesis-generator:eip8321; see README "EIP-8321 devnet".
+# For the variant without Heze, see devnet-eip8321-gloas-minimal.yaml.
 participants_matrix:
   el:
     - el_type: ethrex
@@ -24,6 +24,9 @@ participants_matrix:
       supernode: true
     - cl_type: teku
       cl_image: ghcr.io/ign0t/teku:eip8321-e78fc07
+      supernode: true
+    - cl_type: lighthouse
+      cl_image: ghcr.io/cactusdd/lighthouse:eip8321
       supernode: true
 
 network_params:

@@ -62,7 +62,8 @@ kurtosis enclave rm -f enclave              # tear down
 
 Config | Purpose
 ------ | -------
-`devnet-eip8321-minimal.yaml` | EIP-8321 (Hash-Chain RANDAO) fork at epoch 2 on top of heze-devnet-2 (without prysm), minimal preset; needs local images, see below
+`devnet-eip8321-minimal.yaml` | EIP-8321 (Hash-Chain RANDAO) fork at epoch 1 on top of Gloas + Heze, minimal preset; needs a local image, see below
+`devnet-eip8321-gloas-minimal.yaml` | Same, but without Heze: Gloas at genesis, EIP-8321 at epoch 1; needs Gloas-based EIP-8321 CL builds
 `devnet-3-minimal.yaml` | heze-devnet-3 ethrex + heze-devnet-2 CL images, minimal preset, 10s Heze slots
 `devnet-3-mainnet.yaml` | heze-devnet-3 ethrex + heze-devnet-2 CL images, mainnet preset, 9s Heze slots
 `devnet-3-local.yaml` | heze-devnet-2 CL images (lodestar `unstable`), mainnet preset, 10s Heze slots, no prysm
@@ -74,33 +75,26 @@ Config | Purpose
 [`teku-quic-no-tcp-fallback.md`](./kurtosis/teku-quic-no-tcp-fallback.md) is a bug write-up, not an args file.
 
 ### EIP-8321 devnet
-[`kurtosis/devnet-eip8321-minimal.yaml`](./kurtosis/devnet-eip8321-minimal.yaml) runs Gloas at epoch 0, Heze at epoch 1 and the **EIP-8321 fork at epoch 2** (fork version `0xe8321001`). It uses the minimal preset.
+Two configs run the EIP-8321 fork at epoch 1 with the minimal preset:
+- [`devnet-eip8321-minimal.yaml`](./kurtosis/devnet-eip8321-minimal.yaml): Gloas and Heze at epoch 0, so EIP-8321 follows Heze (fork version `0xe8321038`, as in both configs).
+- [`devnet-eip8321-gloas-minimal.yaml`](./kurtosis/devnet-eip8321-gloas-minimal.yaml): no Heze (it stays at ethereum-package's far-future default), so EIP-8321 follows Gloas directly. Its `TODO-eip8321-gloas` image tags are placeholders: set each one to that client's Gloas-based EIP-8321 build.
 
-> As shipped, the fork is only *scheduled*. The bundled heze-devnet-2 CL images don't implement EIP-8321, so they stay on the Heze fork version past epoch 2. The network only switches to `0xe8321001` once every CL runs an EIP-8321 build.
+ethereum-package has no EIP-8321 option. Instead, both configs use a genesis generator image built from [`kurtosis/eip8321-genesis/`](./kurtosis/eip8321-genesis/Dockerfile). That image adds `EIP8321_FORK_VERSION` / `EIP8321_FORK_EPOCH` to the CL `config.yaml`. The values are set in `ethereum_genesis_generator_params.extra_env`; edit them there to move the fork.
 
-ethereum-package has no EIP-8321 option. Instead, the config uses a genesis generator image built from [`kurtosis/eip8321-genesis/`](./kurtosis/eip8321-genesis/Dockerfile). That image adds `EIP8321_FORK_VERSION` / `EIP8321_FORK_EPOCH` to the CL `config.yaml`. The values are set in `ethereum_genesis_generator_params.extra_env`; edit them there to move the fork.
-
-1. Build the genesis generator and load the EIP-8321 dora build.
+1. Build the genesis generator:
    ```shell
    docker build -t ethereum-genesis-generator:eip8321 ./kurtosis/eip8321-genesis
-   docker image inspect dora:eip8321   # must exist locally
    ```
-   - `dora:eip8321` isn't published to a registry. Load or tag your copy under that name.
-   - Kurtosis only pulls images that are missing locally, so both local images are used as-is.
-   - Without `dora:eip8321`, set `dora_params.image: ethpandaops/dora:master` to run the network without the EIP-8321 explorer view.
-2. Point each `cl_image` (and `vc_image`) at a build that implements the EIP-8321 fork, and remove participants that have none.
-   - EIP-8321 changes `BeaconBlockBody` and `BeaconState`, so every CL must run an EIP-8321 build, or it splits off at the fork.
-   - Builds must support the minimal preset.
-   - Prysm is left out of the baseline because `prysm-beacon-chain:heze-devnet-2-minimal` bans its peers and forks off. To test prysm, add a participant as in `devnet-2-local.yaml` with your minimal-preset EIP-8321 `cl_image` / `vc_image` and `vc_extra_params: [--enable-beacon-rest-api]`.
-3. Run the command above with `--enclave eip8321 --args-file ./kurtosis/devnet-eip8321-minimal.yaml`. Check that the fork is scheduled:
+   Kurtosis only pulls images that are missing locally, so the local image is used as-is.
+2. Check that each `cl_image` (and `vc_image`) is an EIP-8321 build matching the config's fork order. Builds must support the minimal preset. Remove participants that have none: EIP-8321 changes `BeaconBlockBody` and `BeaconState`, so a CL without it splits off at the fork.
+3. Run the command above with `--enclave eip8321 --args-file ./kurtosis/<config>.yaml`. Check that the fork is scheduled and then reached:
    ```shell
-   curl -s $(kurtosis port print eip8321 cl-2-teku-ethrex http)/eth/v1/config/spec | grep -o '"EIP8321[^,]*'
-   curl -s $(kurtosis port print eip8321 dora http)/api/v1/network/forks   # lists EIP-8321, 0xe8321001, epoch 2
+   curl -s $(kurtosis port print eip8321 cl-5-teku-ethrex http)/eth/v1/config/spec | grep -o '"EIP8321[^,]*'
+   curl -s $(kurtosis port print eip8321 cl-5-teku-ethrex http)/eth/v1/beacon/states/head/fork
    ```
-   Dora marks the fork active once epoch 2 is reached, whether or not the chain upgraded. The real check is `/eth/v1/beacon/states/head/fork` returning `0xe8321001`, which never happens on the baseline. Use teku for the spec check, and adjust the service name if you changed participants. Lodestar and lighthouse baseline images drop unknown config keys, so an empty result from them is expected.
-4. Open dora using the URL from `kurtosis enclave inspect eip8321`. EIP-8321 is opt-in per validator, so your validator client must submit `SignedRandaoCommitmentRegistration`s. Register all validators to see results quickly. With EIP-8321 builds, expect:
-   - from epoch 2, the fork version `0xe8321001` (`/eth/v1/beacon/states/head/fork`);
-   - from epoch 2, registrations in blocks;
+   Dora marks the fork active once its epoch is reached, whether or not the chain upgraded, so `/eth/v1/beacon/states/head/fork` returning the EIP-8321 fork version is the real check. Adjust the service name if you changed participants.
+4. Open dora using the URL from `kurtosis enclave inspect eip8321`. EIP-8321 is opt-in per validator, so your validator client must submit `SignedRandaoCommitmentRegistration`s. Register all validators to see results quickly. Expect:
+   - from epoch 1, registrations in blocks;
    - from 3 epochs after a registration is included (`COMMITMENT_REGISTRATION_DELAY`), a non-zero `hash_chain_reveal` in blocks proposed by registered validators. Other blocks keep it zero and use the BLS reveal;
    - the chain still finalizing.
 5. Clean up with `kurtosis enclave rm -f eip8321`.

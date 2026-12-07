@@ -1,5 +1,5 @@
 # Genesis generator that also writes the EIP-8321 fork into the CL config.yaml.
-# Values come from ethereum_genesis_generator_params.extra_env in devnet-eip8321-minimal.yaml;
+# Values come from ethereum_genesis_generator_params.extra_env in kurtosis/devnet-eip8321-*.yaml;
 # the ENV defaults (fork unscheduled) only apply when extra_env omits them.
 # 6.2.9 is the default of the pinned ethereum-package@a4f2204: bump both together.
 FROM ethpandaops/ethereum-genesis-generator:6.2.9
