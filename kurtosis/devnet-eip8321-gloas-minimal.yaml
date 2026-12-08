@@ -48,4 +48,4 @@ ethereum_genesis_generator_params:
     EIP8321_FORK_EPOCH: 1
 
 dora_params:
-  image: ghcr.io/augas555/dora:eip8321
+  image: ghcr.io/edva-code/dora:eip8321-gloas
